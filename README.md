@@ -6,21 +6,21 @@ Python tools for prioritizing candidate affected neurons from *C. elegans* whole
 
 A single neuron class in *C. elegans* makes up roughly 0.03% of total whole-worm mRNA. Because of that dilution, standard binary tissue-enrichment tools often miss genuine neuronal changes or get swamped by somatic stress, cuticle, and housekeeping genes.
 
-This package was built to screen L4 (and optional L1) bulk RNA-seq DEG tables across three steps:
+This package screens L4 (and optional L1) bulk RNA-seq DEG tables across three stages:
 
-1. **Neuron prioritization and marker audit (`scoring.py`)**
-   * Collapses WormBase and CeNGEN sub-clusters (such as `AWC_ON`/`AWC_OFF`, `ASEL`/`ASER`, and numbered ventral cord motor neurons `VA1`–`VA12`) into ~115 canonical neuron classes.
-   * Builds specificity-enriched gene signatures per neuron class to drop flat pan-neuronal housekeeping genes, and filters common whole-worm decoys (cuticle collagens/cuticlins, ER-stress/molting genes, systemic detox genes, and documented CeNGEN transgene-overexpression artifacts).
-   * Flags candidate neurons using either depleted neuron-dominant exclusive markers (>=20% of nervous-system TPM), Hypergeometric enrichment (`Hyp_FDR_q`), or a 2,000-draw permutation test (`Score_FDR_q`) on a specificity-weighted score:
+### 1. Neuron prioritization and marker audit (`scoring.py`)
+* Collapses WormBase and CeNGEN sub-clusters (such as `AWC_ON`/`AWC_OFF`, `ASEL`/`ASER`, and numbered ventral cord motor neurons `VA1`–`VA12`) into ~115 canonical neuron classes.
+* Builds specificity-enriched gene signatures per neuron class to drop flat pan-neuronal housekeeping genes, and filters common whole-worm decoys (cuticle collagens/cuticlins, ER-stress/molting genes, systemic detox genes, and documented CeNGEN transgene-overexpression artifacts).
+* Flags candidate neurons using depleted neuron-dominant exclusive markers (>=20% of nervous-system TPM), Hypergeometric enrichment (`Hyp_FDR_q`), or a 2,000-draw permutation test (`Score_FDR_q`) on a specificity-weighted score:
 
 $$\text{Score}_n = \sum_{g \in D_n} \left( \frac{\text{TPM}_{g,n}}{\sum_{k} \text{TPM}_{k,n}} \times \frac{\text{TPM}_{g,n}}{\sum_{c} \text{TPM}_{g,c}} \times 10^4 \right) \cdot |\log_2\text{FC}_g|$$
 
-2. **Pseudo-bulk detectability benchmark (`benchmark.py`)**
-   * Simulates complete single-neuron loss across replicates with realistic biological dispersion and empirical null false-positive rates. This estimates whether a given neuron class is mathematically detectable in bulk sequencing (`High`, `Moderate`, or `Low / Blind Spot`).
+### 2. Pseudo-bulk detectability benchmark (`benchmark.py`)
+* Simulates complete single-neuron loss across replicates with realistic biological dispersion and empirical null false-positive rates to estimate whether a given neuron class is mathematically detectable in bulk sequencing (`High`, `Moderate`, or `Low / Blind Spot`).
 
-3. **Regulatory and connectome context (`networks.py`)**
-   * Tests enrichment across 20 canonical *C. elegans* terminal selector transcription factors (with Benjamini-Hochberg FDR) and reports each TF's own L1/L4 expression in the input data.
-   * Maps top candidates onto the somatic chemical connectome and runs a 1,000-draw random-subgraph permutation test to check whether flagged neurons are wired together more densely than random somatic classes.
+### 3. Regulatory and connectome context (`networks.py`)
+* Tests enrichment across 20 canonical *C. elegans* terminal selector transcription factors (with Benjamini-Hochberg FDR) and reports each TF's own L1/L4 expression in the input data.
+* Maps top candidates onto the somatic chemical connectome and runs a 1,000-draw random-subgraph permutation test to check whether flagged neurons are wired together more densely than random somatic classes.
 
 ## Setup
 
@@ -55,8 +55,8 @@ Quantitative mode uses the L4 single-cell **Threshold 2** TPM matrix from [CeNGE
 
 * **Flexible column names:** Pass custom names with `gene_col`, `fc_col`, `padj_col`, `wt_l4_cols`, and `mut_l4_cols` (for example `fc_col="logFC"` and `padj_col="FDR"` for edgeR).
 * **Replicates or pre-averaged counts:** `wt_l4_cols` and `mut_l4_cols` accept any number of replicate columns, or a single pre-averaged column name (e.g. `wt_l4_cols="WT_mean"`). Use separate WT and mutant count means rather than a combined `baseMean`.
-* **Separate DESeq2/edgeR files:** If your differential expression results and count matrix are in two separate CSVs, either pass `counts_l4_df` directly or join them with `merge_deg_and_counts(deg_df, counts_df)`.
-* **Single-stage experiments:** `l1_df` is optional and can be omitted (`l1_df=None`).
+* **Separate DESeq2/edgeR files:** If differential expression results and the count matrix are in two separate CSVs, pass `counts_l4_df` directly or join them with `merge_deg_and_counts(deg_df, counts_df)`.
+* **Single-stage experiments:** `l1_df` is optional (`l1_df=None`).
 
 ## Usage
 
@@ -98,7 +98,19 @@ bench_df = run_pseudobulk_detectability_benchmark(results, n_sims=50, n_reps=3)
 net_results = run_network_context_analysis(results, l4_df=l4_df, l1_df=l1_df)
 ```
 
+## Synthetic Demo
+
+To test the pipeline without external mutant RNA-seq data, run the included synthetic single-neuron ablation script against a local CeNGEN Threshold 2 CSV:
+
+```bash
+python scripts/run_synthetic_demo.py --cengen Data/021821_medium_threshold2.csv --targets ALA BAG
+```
+
 ## Limitations
 
 * **Cannot prove cell death on its own:** Bulk RNA-seq cannot separate physical loss of a neuron from strong downregulation of its terminal effector genes. Treat flagged neurons as prioritized targets for fluorescent reporter imaging or behavioral assays.
 * **Detectability blind spots:** Neurons that lack high-TPM, somatic-free marker genes will not clear bulk sequencing noise even if completely absent. Run `run_pseudobulk_detectability_benchmark()` before interpreting a negative result for a specific neuron class.
+
+## License
+
+MIT License (see `LICENSE`).
