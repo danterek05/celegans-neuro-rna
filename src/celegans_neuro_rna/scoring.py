@@ -16,6 +16,8 @@ from .atlas import (
     bh_fdr,
     is_neuron_column,
     auto_find_cengen_csv,
+    normalize_col_list,
+    merge_deg_and_counts,
 )
 from .pathways import build_pathway_map
 
@@ -32,6 +34,8 @@ def run_neuron_diagnostic_pipeline(
     l1_df=None,
     wt_l1_cols=None,
     mut_l1_cols=None,
+    counts_l4_df=None,
+    counts_l1_df=None,
     cengen_tpm_path=None,
     gene_col="gene_id",
     fc_col="log2FoldChange",
@@ -62,7 +66,23 @@ def run_neuron_diagnostic_pipeline(
     print("STAGE 1 & 2: QUANTITATIVE CeNGEN NEURON PRIORITIZATION (SCORE + COUNT BH-FDR) & PATHWAY MAPPING")
     print("=" * 115)
 
-    # 1. Clean L4 & optional L1 DEG tables
+    # 1. Normalize column specs, optionally merge separate count matrices, and clean DEG tables
+    wt_l4_cols = normalize_col_list(wt_l4_cols)
+    mut_l4_cols = normalize_col_list(mut_l4_cols)
+    wt_l1_cols = normalize_col_list(wt_l1_cols)
+    mut_l1_cols = normalize_col_list(mut_l1_cols)
+    if counts_l4_df is not None:
+        l4_df = merge_deg_and_counts(
+            l4_df, counts_l4_df,
+            deg_gene_col=(gene_col if gene_col in l4_df.columns else None),
+            out_gene_col=gene_col,
+        )
+    if l1_df is not None and counts_l1_df is not None:
+        l1_df = merge_deg_and_counts(
+            l1_df, counts_l1_df,
+            deg_gene_col=(gene_col if gene_col in l1_df.columns else None),
+            out_gene_col=gene_col,
+        )
     l4_clean = (
         l4_df[l4_df[gene_col] != "not found"]
         .dropna(subset=[gene_col])

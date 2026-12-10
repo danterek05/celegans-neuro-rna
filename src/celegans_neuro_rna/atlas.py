@@ -127,3 +127,53 @@ def auto_find_cengen_csv(explicit_path=None, search_dir="Data"):
         except Exception as e:
             print(f"[Atlas Warning] Could not read '{fp}': {e}")
     return None
+
+
+def normalize_col_list(cols):
+    """Accepts a single column name string or an iterable of column names."""
+    if cols is None:
+        return None
+    if isinstance(cols, str):
+        return [cols]
+    return list(cols)
+
+
+def merge_deg_and_counts(
+    deg_df,
+    counts_df,
+    deg_gene_col=None,
+    counts_gene_col=None,
+    out_gene_col="gene_id",
+):
+    """
+    Merges separate differential expression results (e.g. DESeq2/edgeR output) and a
+    per-sample count matrix into one DataFrame for run_neuron_diagnostic_pipeline.
+    Handles gene IDs stored in a named column, R's 'Unnamed: 0', or the DataFrame index.
+    """
+    deg = deg_df.copy()
+    cnt = counts_df.copy()
+
+    def _extract_gene_col(df, col_name):
+        if col_name is not None:
+            if col_name not in df.columns:
+                raise KeyError(f"Column '{col_name}' not found. Available: {list(df.columns)}")
+            return df.rename(columns={col_name: out_gene_col})
+        for cand in ("gene_id", "gene", "wbid", "WBGene", "Unnamed: 0"):
+            if cand in df.columns:
+                return df.rename(columns={cand: out_gene_col})
+        if not isinstance(df.index, pd.RangeIndex):
+            idx_name = df.index.name or "index"
+            return df.reset_index().rename(columns={idx_name: out_gene_col})
+        return df.rename(columns={df.columns[0]: out_gene_col})
+
+    deg = _extract_gene_col(deg, deg_gene_col)
+    cnt = _extract_gene_col(cnt, counts_gene_col)
+
+    deg[out_gene_col] = deg[out_gene_col].astype(str).str.strip()
+    cnt[out_gene_col] = cnt[out_gene_col].astype(str).str.strip()
+
+    overlap_cols = [c for c in cnt.columns if c != out_gene_col and c in deg.columns]
+    if overlap_cols:
+        cnt = cnt.drop(columns=overlap_cols)
+
+    return pd.merge(deg, cnt, on=out_gene_col, how="inner")

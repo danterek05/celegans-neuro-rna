@@ -24,6 +24,14 @@ $$\text{Score}_n = \sum_{g \in D_n} \left( \frac{\text{TPM}_{g,n}}{\sum_{k} \tex
 
 ## Setup
 
+Install directly from GitHub:
+
+```bash
+pip install git+https://github.com/danterek05/celegans-neuro-rna.git
+```
+
+Or clone locally for development and tests:
+
 ```bash
 git clone https://github.com/danterek05/celegans-neuro-rna.git
 cd celegans-neuro-rna
@@ -34,6 +42,21 @@ pytest
 ### CeNGEN reference matrix
 
 Quantitative mode uses the L4 single-cell **Threshold 2** TPM matrix from [CeNGEN](https://www.cengen.org/downloads/) (Taylor et al., 2021). Download the CSV and either place it in a local `Data/` folder (auto-detected) or pass the file path via `cengen_tpm_path`. If no CeNGEN file is provided, the pipeline falls back to WormBase `tissue_enrichment_analysis` annotations weighted by wild-type CPM.
+
+## Input Data Format
+
+`run_neuron_diagnostic_pipeline` expects a DataFrame with gene identifiers (`WBGene` IDs, WormBase sequence names, or public symbols), differential expression stats (`log2FoldChange`, `padj`), and unlogged read counts for wild-type and mutant samples:
+
+| gene_id | log2FoldChange | padj | WT_1 | WT_2 | WT_3 | MUT_1 | MUT_2 | MUT_3 |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `flp-24` | -2.10 | 0.0004 | 412 | 398 | 405 | 102 | 115 | 101 |
+| `glb-34` | -1.21 | 0.0180 | 38 | 42 | 37 | 18 | 21 | 18 |
+| `nssp-55` | -1.98 | 0.0091 | 21 | 24 | 21 | 5 | 7 | 6 |
+
+* **Flexible column names:** Pass custom names with `gene_col`, `fc_col`, `padj_col`, `wt_l4_cols`, and `mut_l4_cols` (for example `fc_col="logFC"` and `padj_col="FDR"` for edgeR).
+* **Replicates or pre-averaged counts:** `wt_l4_cols` and `mut_l4_cols` accept any number of replicate columns, or a single pre-averaged column name (e.g. `wt_l4_cols="WT_mean"`). Use separate WT and mutant count means rather than a combined `baseMean`.
+* **Separate DESeq2/edgeR files:** If your differential expression results and count matrix are in two separate CSVs, either pass `counts_l4_df` directly or join them with `merge_deg_and_counts(deg_df, counts_df)`.
+* **Single-stage experiments:** `l1_df` is optional and can be omitted (`l1_df=None`).
 
 ## Usage
 
@@ -46,6 +69,7 @@ from celegans_neuro_rna import (
     run_network_context_analysis,
 )
 
+# Option 1: Single merged DEG + counts CSV
 l4_df = pd.read_csv("Data/your_L4_deg_table.csv")
 l1_df = pd.read_csv("Data/your_L1_deg_table.csv")  # optional
 
@@ -59,8 +83,18 @@ results = run_neuron_diagnostic_pipeline(
     cengen_tpm_path="Data/021821_medium_threshold2.csv",
 )
 
+# Option 2: Separate DESeq2 results CSV and normalized counts CSV
+# deg_df = pd.read_csv("deseq2_results.csv")
+# counts_df = pd.read_csv("normalized_counts.csv")
+# results = run_neuron_diagnostic_pipeline(
+#     l4_df=deg_df,
+#     counts_l4_df=counts_df,
+#     wt_l4_cols=["WT_1", "WT_2", "WT_3"],
+#     mut_l4_cols=["MUT_1", "MUT_2", "MUT_3"],
+# )
+
 inspect_neuron("ALA", results)
-bench_df = run_pseudobulk_detectability_benchmark(results, n_sims=50)
+bench_df = run_pseudobulk_detectability_benchmark(results, n_sims=50, n_reps=3)
 net_results = run_network_context_analysis(results, l4_df=l4_df, l1_df=l1_df)
 ```
 
